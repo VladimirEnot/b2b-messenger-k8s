@@ -1,0 +1,8 @@
+﻿apiVersion: v1
+kind: Namespace
+metadata:
+  name: messenger-bank
+  labels:
+    app: messenger
+    tenant: bank
+    managed-by: devteamgroup

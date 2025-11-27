@@ -1,0 +1,100 @@
+﻿name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:  # Позволяет запускать вручную
+
+env:
+  K8S_NAMESPACE: messenger-bank
+  APP_NAME: b2b-messenger
+
+jobs:
+  validate-and-test:
+    runs-on: ubuntu-latest
+    name: Validate and Test
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Validate Kubernetes Manifests
+      run: |
+        echo "🔍 Validating Kubernetes YAML files..."
+        # Устанавливаем kubectl
+        curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+        chmod +x kubectl
+        
+        # Проверяем каждый файл
+        for file in k8s/base/*.yaml; do
+          echo "Validating $file"
+          ./kubectl apply -f "$file" --dry-run=client --validate=true
+          echo "✅ $file - Valid"
+        done
+
+    - name: Build and Test Docker Image
+      run: |
+        echo "🏗️ Building and testing Docker image..."
+        docker build -t $APP_NAME:$GITHUB_SHA .
+        
+        echo "🧪 Testing Docker image..."
+        docker run --rm -d -p 8080:80 --name test-app $APP_NAME:$GITHUB_SHA
+        sleep 3
+        
+        # Проверяем что приложение отвечает
+        if curl -f http://localhost:8080/; then
+          echo "✅ Docker image test PASSED"
+        else
+          echo "❌ Docker image test FAILED"
+          exit 1
+        fi
+        docker stop test-app
+
+  deploy-to-k8s:
+    needs: validate-and-test
+    runs-on: ubuntu-latest
+    name: Deploy to Kubernetes
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Kubernetes context
+      run: |
+        echo "⚙️ Setting up Kubernetes access..."
+        # В РЕАЛЬНОМ СЦЕНАРИИ здесь будет настройка доступа к кластеру
+        # Например через kubeconfig из secrets
+        echo "KUBECONFIG would be configured from secrets here"
+
+    - name: Simulate Deployment
+      run: |
+        echo "🚀 SIMULATING Kubernetes deployment..."
+        echo "In real scenario, this would deploy:"
+        echo "- Updated Docker image: $APP_NAME:$GITHUB_SHA"
+        echo "- Namespace: $K8S_NAMESPACE"
+        echo "- Resources:"
+        cat k8s/base/*.yaml | grep -E "^(kind|name):" | head -10
+        
+        echo "✅ Deployment simulation completed!"
+        echo "📊 This would update:"
+        echo "   - Deployment/messenger-api"
+        echo "   - With new image tag: $GITHUB_SHA"
+
+  security-scan:
+    runs-on: ubuntu-latest
+    name: Security Scan
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Scan for secrets
+      run: |
+        echo "🔒 Scanning for secrets..."
+        # Простая проверка на явные секреты
+        if grep -r "password\|secret\|key" k8s/ --include="*.yaml" | grep -v "#"; then
+          echo "⚠️  Possible secrets found in YAML files"
+          grep -r "password\|secret\|key" k8s/ --include="*.yaml" | grep -v "#"
+        else
+          echo "✅ No obvious secrets found"
+        fi

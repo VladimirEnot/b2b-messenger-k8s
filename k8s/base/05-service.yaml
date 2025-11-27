@@ -1,0 +1,15 @@
+﻿apiVersion: v1
+kind: Service
+metadata:
+  name: messenger-api-service
+  namespace: messenger-bank
+  labels:
+    app: messenger-api
+spec:
+  selector:
+    app: messenger-api
+  ports:
+  - port: 80
+    targetPort: 80
+    protocol: TCP
+  type: ClusterIP
